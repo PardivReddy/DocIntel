@@ -27,7 +27,7 @@ class OllamaClient:
         response = requests.post(
             self.url,
             json=payload,
-            timeout=120
+            timeout=300
         )
 
         if response.status_code != 200:
