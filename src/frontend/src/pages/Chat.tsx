@@ -1,36 +1,25 @@
 import { useState, useRef, useEffect } from "react";
 import {
   Send,
-  Paperclip,
   RefreshCw,
-  Copy,
-  ThumbsUp,
-  ThumbsDown,
   FileText,
-  Sparkles,
-  ChevronDown,
 } from "lucide-react";
+
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
-import { ScrollArea } from "@/components/ui/scroll-area";
 import { Badge } from "@/components/ui/badge";
-import {
-  Collapsible,
-  CollapsibleContent,
-  CollapsibleTrigger,
-} from "@/components/ui/collapsible";
 import { cn } from "@/lib/utils";
+
 import { getDocuments, askChat, getInsights } from "@/lib/api";
 
+/* ---------------- TYPES ---------------- */
 
-/* -------------------- TYPES -------------------- */
 interface Message {
   id: string;
   role: "user" | "assistant";
   content: string;
-  sources?: { text: string; page: number; relevance: number }[];
   timestamp: Date;
 }
 
@@ -39,19 +28,20 @@ interface DocumentFile {
   name: string;
   selected: boolean;
 }
+
 interface DocumentInsights {
   summary: string;
   key_points: string[];
   entities: string[];
 }
 
-/* -------------------- INITIAL MESSAGE -------------------- */
+/* ---------------- INITIAL ---------------- */
+
 const initialMessages: Message[] = [
   {
     id: "1",
     role: "assistant",
-    content:
-      "Hello! I'm ready to help you analyze your documents. You can ask me questions about the uploaded PDFs, and I'll provide answers with source references. What would you like to know?",
+    content: "Hello! Ask me anything about your uploaded documents.",
     timestamp: new Date(),
   },
 ];
@@ -60,38 +50,44 @@ export default function ChatPage() {
   const [messages, setMessages] = useState<Message[]>(initialMessages);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+
   const [documents, setDocuments] = useState<DocumentFile[]>([]);
-  const scrollRef = useRef<HTMLDivElement>(null);
   const [selectedDocId, setSelectedDocId] = useState<string | null>(null);
+
   const [insights, setInsights] = useState<DocumentInsights | null>(null);
   const [loadingInsights, setLoadingInsights] = useState(false);
 
+  const scrollRef = useRef<HTMLDivElement>(null);
 
-  /* -------------------- AUTO SCROLL -------------------- */
+  /* ---------------- AUTO SCROLL ---------------- */
   useEffect(() => {
     if (scrollRef.current) {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages]);
 
-  /* -------------------- FETCH DOCUMENTS (🔥 FIX) -------------------- */
+  /* ---------------- LOAD DOCUMENTS ---------------- */
   useEffect(() => {
-    getDocuments()
-      .then((docs) => {
+    const fetchDocs = async () => {
+      try {
+        const docs = await getDocuments();
+
         setDocuments(
           docs.map((d: any) => ({
             id: d.id,
             name: d.name,
-            selected: true,
+            selected: false,
           }))
         );
-      })
-      .catch((err) => {
-        console.error("Failed to load documents", err);
-      });
+      } catch (err) {
+        console.error("Error loading documents:", err);
+      }
+    };
+
+    fetchDocs();
   }, []);
 
-  /* -------------------- SEND MESSAGE -------------------- */
+  /* ---------------- SEND MESSAGE ---------------- */
   const handleSend = async () => {
     if (!input.trim() || isLoading) return;
 
@@ -107,7 +103,10 @@ export default function ChatPage() {
     setIsLoading(true);
 
     try {
-      const res = await askChat(userMessage.content);
+      const res = await askChat(
+        userMessage.content,
+        selectedDocId ?? undefined // ✅ FIXED HERE
+      );
 
       const assistantMessage: Message = {
         id: (Date.now() + 1).toString(),
@@ -117,13 +116,15 @@ export default function ChatPage() {
       };
 
       setMessages((prev) => [...prev, assistantMessage]);
-    } catch (error) {
+    } catch (err) {
+      console.error(err);
+
       setMessages((prev) => [
         ...prev,
         {
           id: (Date.now() + 1).toString(),
           role: "assistant",
-          content: "❌ Failed to get response from backend.",
+          content: "❌ Backend error. Try again.",
           timestamp: new Date(),
         },
       ]);
@@ -132,243 +133,169 @@ export default function ChatPage() {
     }
   };
 
-  /* -------------------- TOGGLE DOC -------------------- */
-const toggleDocument = async (id: string) => {
-  // select only one document
-  setDocuments((prev) =>
-    prev.map((doc) =>
-      doc.id === id
-        ? { ...doc, selected: true }
-        : { ...doc, selected: false }
-    )
-  );
+  /* ---------------- SELECT DOC ---------------- */
+  const toggleDocument = async (id: string) => {
+    setDocuments((prev) =>
+      prev.map((doc) =>
+        doc.id === id
+          ? { ...doc, selected: true }
+          : { ...doc, selected: false }
+      )
+    );
 
-  setSelectedDocId(id);
-  setLoadingInsights(true);
+    setSelectedDocId(id);
+    setLoadingInsights(true);
 
-  try {
-    const data = await getInsights(id);
-    setInsights(data);
-    console.log("INSIGHTS LOADED:", data); // 🔥 debug
-  } catch (err) {
-    console.error("Failed to load insights", err);
-    setInsights(null);
-  } finally {
-    setLoadingInsights(false);
-  }
-};
+    try {
+      const data = await getInsights(id);
+      setInsights(data);
+    } catch (err) {
+      console.error(err);
+      setInsights(null);
+    } finally {
+      setLoadingInsights(false);
+    }
+  };
+
+  /* ---------------- RESET CHAT ---------------- */
+  const resetChat = () => {
+    setMessages(initialMessages);
+  };
 
   return (
     <DashboardLayout>
-      <div className="h-[calc(100vh-8rem)] flex gap-6">
-        {/* ---------------- LEFT PANEL ---------------- */}
-        <Card className="w-72 glass flex-shrink-0 hidden lg:flex flex-col">
-          <CardHeader className="pb-3">
-            <CardTitle className="text-sm font-medium flex items-center gap-2">
+      <div className="h-[calc(100vh-80px)] flex gap-6 overflow-hidden">
+
+        {/* LEFT PANEL */}
+        <Card className="w-72 flex flex-col">
+          <CardHeader>
+            <CardTitle className="text-sm flex gap-2">
               <FileText className="w-4 h-4" />
-              Document Context
+              Documents
             </CardTitle>
           </CardHeader>
-          <CardContent className="flex-1 overflow-auto space-y-2">
+
+          <CardContent className="space-y-2 overflow-y-auto">
             {documents.map((doc) => (
               <button
                 key={doc.id}
                 onClick={() => toggleDocument(doc.id)}
                 className={cn(
-                  "w-full p-3 rounded-lg text-left text-sm transition-all duration-200",
+                  "w-full p-2 text-left rounded text-sm",
                   doc.selected
-                    ? "bg-primary/10 border border-primary/30"
-                    : "bg-background/50 border border-transparent hover:bg-background/80"
+                    ? "bg-primary/10 border border-primary"
+                    : "hover:bg-muted"
                 )}
               >
-                <div className="flex items-center gap-2">
-                  <div
-                    className={cn(
-                      "w-4 h-4 rounded border-2 flex items-center justify-center transition-colors",
-                      doc.selected
-                        ? "bg-primary border-primary"
-                        : "border-muted-foreground/30"
-                    )}
-                  >
-                    {doc.selected && (
-                      <svg
-                        className="w-3 h-3 text-primary-foreground"
-                        fill="currentColor"
-                        viewBox="0 0 20 20"
-                      >
-                        <path
-                          fillRule="evenodd"
-                          d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z"
-                          clipRule="evenodd"
-                        />
-                      </svg>
-                    )}
-                  </div>
-                  <span className="truncate">{doc.name}</span>
-                </div>
+                {doc.name}
               </button>
             ))}
           </CardContent>
         </Card>
 
-        {/* ---------------- CHAT PANEL ---------------- */}
-        <Card className="flex-1 glass flex flex-col">
-          <CardHeader className="border-b border-border/50 pb-4">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-3">
-                <div className="p-2 rounded-lg gradient-primary">
-                  <Sparkles className="w-5 h-5 text-primary-foreground" />
-                </div>
-                <div>
-                  <CardTitle className="text-lg">RAG Chat</CardTitle>
-                  <p className="text-xs text-muted-foreground">
-                    {documents.filter((d) => d.selected).length} documents
-                    selected
-                  </p>
-                </div>
-              </div>
-              <Button variant="outline" size="sm" className="gap-2">
-                <RefreshCw className="w-4 h-4" />
-                New Chat
-              </Button>
-            </div>
+        {/* CHAT PANEL */}
+        <Card className="flex-1 flex flex-col min-w-0">
+          <CardHeader className="flex justify-between">
+            <CardTitle>RAG Chat</CardTitle>
+
+            <Button size="sm" onClick={resetChat}>
+              <RefreshCw className="w-4 h-4 mr-2" />
+              New Chat
+            </Button>
           </CardHeader>
 
-          {/* Messages */}
-          <ScrollArea className="flex-1 p-4" ref={scrollRef}>
-            <div className="space-y-6">
-              {messages.map((message, index) => (
-                <div
-                  key={message.id}
-                  className={cn(
-                    "flex gap-3 animate-slide-up",
-                    message.role === "user"
-                      ? "justify-end"
-                      : "justify-start"
-                  )}
-                  style={{ animationDelay: `${index * 50}ms` }}
-                >
-                  {message.role === "assistant" && (
-                    <div className="w-8 h-8 rounded-lg gradient-primary flex items-center justify-center flex-shrink-0">
-                      <Sparkles className="w-4 h-4 text-primary-foreground" />
-                    </div>
-                  )}
-                  <div
-                    className={cn(
-                      "max-w-[80%] rounded-xl p-4",
-                      message.role === "user"
-                        ? "bg-primary text-primary-foreground"
-                        : "bg-card border border-border"
-                    )}
-                  >
-                    <p className="whitespace-pre-wrap text-sm leading-relaxed">
-                      {message.content}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </ScrollArea>
+          {/* CONTEXT INFO */}
+          <p className="text-xs text-muted-foreground px-4 pb-2">
+            {selectedDocId
+              ? "Answering from selected document"
+              : "Answering from all documents"}
+          </p>
 
-          {/* Input */}
-          <div className="p-4 border-t border-border/50">
-            <div className="flex gap-3">
-              <Button variant="outline" size="icon">
-                <Paperclip className="w-4 h-4" />
-              </Button>
-              <Textarea
-                value={input}
-                onChange={(e) => setInput(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" && !e.shiftKey) {
-                    e.preventDefault();
-                    handleSend();
-                  }
-                }}
-                placeholder="Ask a question about your documents..."
-                className="resize-none"
-              />
-              <Button
-                onClick={handleSend}
-                disabled={!input.trim() || isLoading}
-                className="gradient-primary"
+          {/* CHAT */}
+          <div
+            ref={scrollRef}
+            className="flex-1 overflow-y-auto p-4 space-y-4"
+          >
+            {messages.map((msg) => (
+              <div
+                key={msg.id}
+                className={cn(
+                  "p-3 rounded-xl max-w-[75%] text-sm",
+                  msg.role === "user"
+                    ? "ml-auto bg-primary text-white"
+                    : "bg-muted"
+                )}
               >
-                <Send className="w-4 h-4" />
-              </Button>
-            </div>
+                {msg.content}
+              </div>
+            ))}
+
+            {isLoading && (
+              <div className="text-sm text-muted-foreground">
+                Thinking...
+              </div>
+            )}
+          </div>
+
+          {/* INPUT */}
+          <div className="p-4 border-t flex gap-2 items-end">
+            <Textarea
+              value={input}
+              onChange={(e) => setInput(e.target.value)}
+              placeholder="Ask something..."
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSend();
+                }
+              }}
+            />
+
+            <Button onClick={handleSend}>
+              <Send className="w-4 h-4" />
+            </Button>
           </div>
         </Card>
 
-        {/* ---------------- RIGHT PANEL (STATIC FOR NOW) ---------------- */}
-        <Card className="w-80 glass hidden xl:flex flex-col">
-  <CardHeader>
-    <CardTitle className="text-sm flex items-center gap-2">
-      <Sparkles className="w-4 h-4" />
-      Extracted Insights
-    </CardTitle>
-  </CardHeader>
+        {/* RIGHT PANEL */}
+        <Card className="w-80 hidden xl:flex flex-col">
+          <CardHeader>
+            <CardTitle className="text-sm">Insights</CardTitle>
+          </CardHeader>
 
-  <CardContent className="flex-1 overflow-auto space-y-5 text-sm">
+          <CardContent className="space-y-4 text-sm overflow-y-auto">
+            {loadingInsights && <p>Loading insights...</p>}
 
-    {/* Loading */}
-    {loadingInsights && (
-      <p className="text-muted-foreground">Loading insights…</p>
-    )}
+            {!selectedDocId && <p>Select a document</p>}
 
-    {/* No document selected */}
-    {!selectedDocId && !loadingInsights && (
-      <p className="text-muted-foreground">
-        Select a document to view insights
-      </p>
-    )}
+            {insights && (
+              <>
+                <div>
+                  <h4 className="text-xs mb-1">Summary</h4>
+                  <p>{insights.summary}</p>
+                </div>
 
-    {/* Insights Loaded */}
-    {insights && !loadingInsights && (
-      <>
-        {/* SUMMARY */}
-        <div>
-          <h4 className="text-xs font-medium text-muted-foreground mb-2">
-            SUMMARY
-          </h4>
-          <p className="text-sm text-muted-foreground leading-relaxed">
-            {insights.summary}
-          </p>
-        </div>
+                <div>
+                  <h4 className="text-xs mb-1">Key Points</h4>
+                  <ul>
+                    {insights.key_points.map((k, i) => (
+                      <li key={i}>• {k}</li>
+                    ))}
+                  </ul>
+                </div>
 
-        {/* KEY POINTS */}
-        <div>
-          <h4 className="text-xs font-medium text-muted-foreground mb-2">
-            KEY POINTS
-          </h4>
-          <ul className="space-y-2">
-            {insights.key_points.map((point, idx) => (
-              <li key={idx} className="flex gap-2">
-                <span className="text-primary">•</span>
-                <span className="text-muted-foreground">
-                  {point}
-                </span>
-              </li>
-            ))}
-          </ul>
-        </div>
-
-        {/* ENTITIES */}
-        <div>
-          <h4 className="text-xs font-medium text-muted-foreground mb-2">
-            ENTITIES
-          </h4>
-          <div className="flex flex-wrap gap-1.5">
-            {insights.entities.map((entity, idx) => (
-              <Badge key={idx} variant="secondary" className="text-xs">
-                {entity}
-              </Badge>
-            ))}
-          </div>
-        </div>
-      </>
-    )}
-  </CardContent>
-</Card>
+                <div>
+                  <h4 className="text-xs mb-1">Entities</h4>
+                  <div className="flex flex-wrap gap-1">
+                    {insights.entities.map((e, i) => (
+                      <Badge key={i}>{e}</Badge>
+                    ))}
+                  </div>
+                </div>
+              </>
+            )}
+          </CardContent>
+        </Card>
 
       </div>
     </DashboardLayout>

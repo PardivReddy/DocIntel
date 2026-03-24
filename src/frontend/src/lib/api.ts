@@ -1,8 +1,13 @@
+const API_URL = "http://127.0.0.1:8000";
+
+/* -----------------------------
+   📄 Upload PDF
+----------------------------- */
 export async function uploadPDF(file: File) {
   const formData = new FormData();
   formData.append("file", file);
 
-  const res = await fetch("/api/upload-pdf", {
+  const res = await fetch(`${API_URL}/api/upload-pdf`, {
     method: "POST",
     body: formData,
   });
@@ -15,34 +20,60 @@ export async function uploadPDF(file: File) {
 
   return data;
 }
+
+/* -----------------------------
+   💬 Chat (RAG)
+----------------------------- */
 export async function askChat(question: string) {
-  const res = await fetch("/api/chat", {
-    method: "POST",
-    headers: {
-      "Content-Type": "application/json",
-    },
-    body: JSON.stringify({ question }),
-  });
+  try {
+    const res = await fetch("/api/chat", {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify({ question }),
+    });
+
+    const data = await res.json();
+
+    return data;
+  } catch (err) {
+    return {
+      answer: "Frontend error. Cannot reach server.",
+    };
+  }
+}
+/* -----------------------------
+   📚 Get Documents
+----------------------------- */
+export async function getDocuments() {
+  const res = await fetch(`${API_URL}/api/documents`);
 
   if (!res.ok) {
-    const text = await res.text();
-    throw new Error(text || "Chat request failed");
+    throw new Error("Failed to fetch documents");
   }
 
-  return res.json(); // { answer }
-}
-export async function getDocuments() {
-  const res = await fetch("/api/documents");
-  if (!res.ok) throw new Error("Failed to fetch documents");
-  return res.json();
+  return res.json(); // [{ id, name }]
 }
 
+/* -----------------------------
+   🧠 Get Insights
+----------------------------- */
 export async function getInsights(docId: string) {
-  const res = await fetch(`/api/insights/${docId}`);
+  const res = await fetch(`${API_URL}/api/insights/${docId}`);
 
   if (!res.ok) {
     throw new Error("Failed to fetch insights");
   }
 
+  return res.json(); // { summary, key_points, entities }
+}
+
+/* -----------------------------
+   📊 Dashboard Data
+----------------------------- */
+export async function getDashboard() {
+  const res = await fetch("/api/dashboard");
+  if (!res.ok) throw new Error("Failed to fetch dashboard");
   return res.json();
 }

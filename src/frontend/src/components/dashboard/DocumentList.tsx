@@ -1,102 +1,102 @@
-import { FileText, MoreVertical, Clock, CheckCircle2, Loader2, AlertCircle } from "lucide-react";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { cn } from "@/lib/utils";
+import { useEffect, useState } from "react";
+import { FileText } from "lucide-react";
+import { getDocuments } from "@/lib/api";
 
-type DocumentStatus = "uploaded" | "indexing" | "ready" | "error";
-
-interface Document {
+// ✅ Strong type
+interface Doc {
   id: string;
   name: string;
-  size: string;
-  uploadedAt: string;
-  status: DocumentStatus;
-  pages?: number;
+  uploaded_at?: string;
+  status?: string;
 }
 
-const mockDocuments: Document[] = [
-  { id: "1", name: "Financial Report Q4 2024.pdf", size: "2.4 MB", uploadedAt: "2 hours ago", status: "ready", pages: 45 },
-  { id: "2", name: "Research Paper - AI.pdf", size: "1.8 MB", uploadedAt: "5 hours ago", status: "indexing", pages: 28 },
-  { id: "3", name: "Contract Agreement.pdf", size: "856 KB", uploadedAt: "1 day ago", status: "ready", pages: 12 },
-  { id: "4", name: "Technical Documentation.pdf", size: "3.2 MB", uploadedAt: "2 days ago", status: "uploaded", pages: 67 },
-  { id: "5", name: "Meeting Notes.pdf", size: "124 KB", uploadedAt: "3 days ago", status: "error" },
-];
-
-const statusConfig: Record<DocumentStatus, { icon: React.ElementType; label: string; color: string }> = {
-  uploaded: { icon: Clock, label: "Uploaded", color: "bg-warning/10 text-warning border-warning/20" },
-  indexing: { icon: Loader2, label: "Indexing", color: "bg-info/10 text-info border-info/20" },
-  ready: { icon: CheckCircle2, label: "Ready", color: "bg-success/10 text-success border-success/20" },
-  error: { icon: AlertCircle, label: "Error", color: "bg-destructive/10 text-destructive border-destructive/20" },
-};
-
 export function DocumentList() {
+  const [docs, setDocs] = useState<Doc[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const fetchDocs = async () => {
+      try {
+        const data = await getDocuments();
+
+        // ✅ Ensure it's always an array
+        const safeData: Doc[] = Array.isArray(data) ? data : [];
+
+        // ✅ Remove duplicates by name
+        const uniqueDocs = Array.from(
+          new Map(safeData.map((d) => [d.name, d])).values()
+        );
+
+        // ✅ Sort latest first (safe date handling)
+        uniqueDocs.sort((a, b) => {
+          const dateA = a.uploaded_at
+            ? new Date(a.uploaded_at).getTime()
+            : 0;
+          const dateB = b.uploaded_at
+            ? new Date(b.uploaded_at).getTime()
+            : 0;
+
+          return dateB - dateA;
+        });
+
+        setDocs(uniqueDocs);
+      } catch (error) {
+        console.error("Error fetching documents:", error);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchDocs();
+  }, []);
+
+  // ✅ Loading state
+  if (loading) {
+    return (
+      <p className="text-sm text-muted-foreground">
+        Loading documents...
+      </p>
+    );
+  }
+
   return (
-    <Card className="glass">
-      <CardHeader className="flex flex-row items-center justify-between pb-4">
-        <CardTitle className="text-lg font-semibold">Recent Documents</CardTitle>
-        <Button variant="ghost" size="sm" className="text-primary">
-          View All
-        </Button>
-      </CardHeader>
-      <CardContent className="space-y-3">
-        {mockDocuments.map((doc, index) => {
-          const StatusIcon = statusConfig[doc.status].icon;
-          return (
-            <div
-              key={doc.id}
-              className="flex items-center gap-4 p-3 rounded-lg bg-background/50 hover:bg-background/80 transition-all duration-200 group animate-slide-up"
-              style={{ animationDelay: `${index * 50}ms` }}
-            >
-              <div className="p-2 rounded-lg bg-primary/10">
-                <FileText className="w-5 h-5 text-primary" />
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="font-medium truncate group-hover:text-primary transition-colors">
-                  {doc.name}
-                </p>
-                <div className="flex items-center gap-2 text-xs text-muted-foreground">
-                  <span>{doc.size}</span>
-                  <span>•</span>
-                  <span>{doc.uploadedAt}</span>
-                  {doc.pages && (
-                    <>
-                      <span>•</span>
-                      <span>{doc.pages} pages</span>
-                    </>
-                  )}
-                </div>
-              </div>
-              <Badge
-                variant="outline"
-                className={cn("gap-1.5", statusConfig[doc.status].color)}
-              >
-                <StatusIcon className={cn("w-3 h-3", doc.status === "indexing" && "animate-spin")} />
-                {statusConfig[doc.status].label}
-              </Badge>
-              <DropdownMenu>
-                <DropdownMenuTrigger asChild>
-                  <Button variant="ghost" size="icon" className="h-8 w-8 opacity-0 group-hover:opacity-100 transition-opacity">
-                    <MoreVertical className="w-4 h-4" />
-                  </Button>
-                </DropdownMenuTrigger>
-                <DropdownMenuContent align="end">
-                  <DropdownMenuItem>View Details</DropdownMenuItem>
-                  <DropdownMenuItem>Ask Questions</DropdownMenuItem>
-                  <DropdownMenuItem>Re-index</DropdownMenuItem>
-                  <DropdownMenuItem className="text-destructive">Delete</DropdownMenuItem>
-                </DropdownMenuContent>
-              </DropdownMenu>
+    <div className="space-y-3">
+      {docs.length === 0 && (
+        <p className="text-sm text-muted-foreground">
+          No documents uploaded yet
+        </p>
+      )}
+
+      {docs.map((doc) => (
+        <div
+          key={doc.id}
+          className="flex items-center justify-between p-4 rounded-lg border hover:bg-muted transition"
+        >
+          <div className="flex items-center gap-3">
+            <FileText className="w-5 h-5 text-primary" />
+
+            <div>
+              <p className="font-medium">{doc.name}</p>
+
+              <p className="text-xs text-muted-foreground">
+                {doc.uploaded_at
+                  ? new Date(doc.uploaded_at).toLocaleString()
+                  : "Recently uploaded"}
+              </p>
             </div>
-          );
-        })}
-      </CardContent>
-    </Card>
+          </div>
+
+          <span
+            className={`text-xs px-2 py-1 rounded ${
+              doc.status === "ready"
+                ? "bg-green-100 text-green-700"
+                : "bg-yellow-100 text-yellow-700"
+            }`}
+          >
+            {doc.status || "Ready"}
+          </span>
+        </div>
+      ))}
+    </div>
   );
 }

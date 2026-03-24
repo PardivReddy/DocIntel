@@ -1,3 +1,5 @@
+from unittest import result
+
 import chromadb
 
 class ChromaStore:
@@ -19,10 +21,22 @@ class ChromaStore:
             documents=documents,
             metadatas=metadatas
         )
+def query(self, embedding, top_k=5, doc_id=None):
+    where_filter = {"doc_id": doc_id} if doc_id else None
 
-    def query(self, embedding, top_k=5):
-        result = self.collection.query(
-            query_embeddings=[embedding],
-            n_results=top_k
-        )
-        return result["documents"][0]
+    result = self.collection.query(
+        query_embeddings=[embedding],
+        n_results=top_k,
+        where=where_filter
+    )
+
+    # ✅ SAFE HANDLING
+    if not result or "documents" not in result:
+        return []
+
+    docs = result["documents"]
+
+    if not docs or len(docs[0]) == 0:
+        return []
+
+    return docs[0]

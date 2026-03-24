@@ -11,21 +11,24 @@ class RAGEngine:
         self.embedder = Embedder()
         self.store = ChromaStore()  # MUST point to same persistent DB
         self.llm = GroqClient(model="llama-3.1-8b-instant")
+        self.total_queries = 0
 
 
     def query(self, question: str, top_k: int = 5) -> str:
         print("[RAG] Embedding query...")
+        self.total_queries += 1 
         query_embedding = self.embedder.embed([question])[0]
 
         print("[RAG] Retrieving relevant chunks...")
         contexts = self.store.query(
             embedding=query_embedding,
-            top_k=top_k
+            top_k=top_k,
+            doc_id=doc_id
         )
 
         if not contexts:
-            return "No relevant information found in the document."
-
+            return "No relevant information found in the selected document."
+        
         print(f"[RAG] Retrieved {len(contexts)} chunks")
 
         context_block = "\n\n".join(contexts)

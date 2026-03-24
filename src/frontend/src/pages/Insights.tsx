@@ -1,89 +1,96 @@
+import { useEffect, useState } from "react";
 import { DashboardLayout } from "@/components/layout/DashboardLayout";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
+import { Card, CardContent } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import { Brain, Lightbulb, TrendingUp, AlertTriangle, CheckCircle2, FileText } from "lucide-react";
+import { Brain, FileText } from "lucide-react";
 import { useNavigate } from "react-router-dom";
+import { getDocuments, getInsights } from "@/lib/api";
 
-interface Insight {
+interface InsightItem {
   id: string;
-  type: "entity" | "trend" | "risk" | "opportunity";
-  title: string;
-  description: string;
-  source: string;
-  confidence: number;
-  timestamp: string;
+  name: string;
+  summary: string;
+  key_points: string[];
+  entities: string[];
 }
-
-const insights: Insight[] = [
-  {
-    id: "1",
-    type: "trend",
-    title: "Revenue Growth Pattern",
-    description: "Q4 2024 shows consistent 15% YoY growth, primarily driven by digital services. This trend has been accelerating since Q2.",
-    source: "Financial Report Q4 2024.pdf",
-    confidence: 0.94,
-    timestamp: "2 hours ago",
-  },
-  {
-    id: "2",
-    type: "entity",
-    title: "Key Stakeholder Identified",
-    description: "Multiple references to 'Acme Technologies' as a strategic partner across 3 documents. Consider consolidating partnership details.",
-    source: "Contract Agreement.pdf",
-    confidence: 0.89,
-    timestamp: "4 hours ago",
-  },
-  {
-    id: "3",
-    type: "risk",
-    title: "Compliance Gap Detected",
-    description: "Section 4.2 of the contract references GDPR requirements but lacks specific data processing terms required by regulation.",
-    source: "Contract Agreement.pdf",
-    confidence: 0.85,
-    timestamp: "1 day ago",
-  },
-  {
-    id: "4",
-    type: "opportunity",
-    title: "Market Expansion Potential",
-    description: "Research indicates untapped potential in Southeast Asian markets with 32% lower competition in the AI services sector.",
-    source: "Research Paper - AI.pdf",
-    confidence: 0.78,
-    timestamp: "1 day ago",
-  },
-  {
-    id: "5",
-    type: "entity",
-    title: "Cost Center Analysis",
-    description: "Cloud infrastructure costs represent 23% of operational expenses. Optimization could yield $450K annual savings.",
-    source: "Financial Report Q4 2024.pdf",
-    confidence: 0.91,
-    timestamp: "2 days ago",
-  },
-];
-
-const insightConfig = {
-  entity: { icon: Brain, color: "bg-primary/10 text-primary", badge: "Entity" },
-  trend: { icon: TrendingUp, color: "bg-success/10 text-success", badge: "Trend" },
-  risk: { icon: AlertTriangle, color: "bg-destructive/10 text-destructive", badge: "Risk" },
-  opportunity: { icon: Lightbulb, color: "bg-warning/10 text-warning", badge: "Opportunity" },
-};
 
 export default function Insights() {
   const navigate = useNavigate();
+  const [insights, setInsights] = useState<InsightItem[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  // 🔥 Fetch all insights
+  useEffect(() => {
+    const fetchInsights = async () => {
+      try {
+        const docs = await getDocuments();
+
+        const allInsights: InsightItem[] = [];
+
+        for (const doc of docs) {
+          try {
+            const data = await getInsights(doc.id);
+
+            allInsights.push({
+              id: doc.id,
+              name: doc.name,
+              summary: data.summary,
+              key_points: data.key_points,
+              entities: data.entities,
+            });
+          } catch (err) {
+            console.warn("No insights for doc:", doc.name);
+          }
+        }
+
+        setInsights(allInsights);
+      } catch (err) {
+        console.error("Failed to load insights", err);
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    fetchInsights();
+  }, []);
+
+  // 🔥 Stats
+  const totalEntities = insights.reduce(
+    (acc, i) => acc + i.entities.length,
+    0
+  );
+
+  const totalKeyPoints = insights.reduce(
+    (acc, i) => acc + i.key_points.length,
+    0
+  );
+
+  if (loading) {
+    return (
+      <DashboardLayout>
+        <div className="p-6 text-muted-foreground">
+          Loading insights...
+        </div>
+      </DashboardLayout>
+    );
+  }
 
   return (
     <DashboardLayout>
       <div className="space-y-6">
+
         {/* Header */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div>
-            <h1 className="text-3xl font-bold tracking-tight">AI Insights</h1>
+            <h1 className="text-3xl font-bold tracking-tight">
+              AI Insights
+            </h1>
             <p className="text-muted-foreground mt-1">
-              AI-extracted insights, entities, and key findings from your documents
+              AI-extracted insights from your uploaded documents
             </p>
           </div>
+
           <Button
             className="gradient-primary glow"
             onClick={() => navigate("/upload")}
@@ -92,75 +99,110 @@ export default function Insights() {
           </Button>
         </div>
 
-        {/* Stats Summary */}
+        {/* 🔥 Dynamic Stats */}
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {[
-            { label: "Entities", value: 156, color: "text-primary" },
-            { label: "Trends", value: 23, color: "text-success" },
-            { label: "Risks", value: 8, color: "text-destructive" },
-            { label: "Opportunities", value: 12, color: "text-warning" },
-          ].map((stat) => (
-            <Card key={stat.label} className="glass">
-              <CardContent className="p-4 text-center">
-                <p className={`text-3xl font-bold ${stat.color}`}>{stat.value}</p>
-                <p className="text-sm text-muted-foreground">{stat.label}</p>
+          <Card className="glass">
+            <CardContent className="p-4 text-center">
+              <p className="text-3xl font-bold text-primary">
+                {totalEntities}
+              </p>
+              <p className="text-sm text-muted-foreground">Entities</p>
+            </CardContent>
+          </Card>
+
+          <Card className="glass">
+            <CardContent className="p-4 text-center">
+              <p className="text-3xl font-bold text-success">
+                {totalKeyPoints}
+              </p>
+              <p className="text-sm text-muted-foreground">Key Points</p>
+            </CardContent>
+          </Card>
+
+          <Card className="glass">
+            <CardContent className="p-4 text-center">
+              <p className="text-3xl font-bold text-accent">
+                {insights.length}
+              </p>
+              <p className="text-sm text-muted-foreground">Documents</p>
+            </CardContent>
+          </Card>
+
+          <Card className="glass">
+            <CardContent className="p-4 text-center">
+              <p className="text-3xl font-bold text-success">
+                100%
+              </p>
+              <p className="text-sm text-muted-foreground">Processed</p>
+            </CardContent>
+          </Card>
+        </div>
+
+        {/* 🔥 Insights List */}
+        <div className="space-y-6">
+          {insights.map((doc) => (
+            <Card key={doc.id} className="glass">
+              <CardContent className="p-6 space-y-4">
+
+                {/* Title */}
+                <div className="flex items-center gap-2">
+                  <FileText className="w-5 h-5 text-primary" />
+                  <h3 className="font-semibold">{doc.name}</h3>
+                </div>
+
+                {/* Summary */}
+                <div>
+                  <h4 className="text-xs text-muted-foreground mb-1">
+                    SUMMARY
+                  </h4>
+                  <p className="text-sm text-muted-foreground">
+                    {doc.summary}
+                  </p>
+                </div>
+
+                {/* Key Points */}
+                <div>
+                  <h4 className="text-xs text-muted-foreground mb-1">
+                    KEY POINTS
+                  </h4>
+                  <ul className="space-y-1">
+                    {doc.key_points.map((kp, idx) => (
+                      <li key={idx} className="flex gap-2 text-sm">
+                        <span className="text-primary">•</span>
+                        {kp}
+                      </li>
+                    ))}
+                  </ul>
+                </div>
+
+                {/* Entities */}
+                <div>
+                  <h4 className="text-xs text-muted-foreground mb-1">
+                    ENTITIES
+                  </h4>
+                  <div className="flex flex-wrap gap-2">
+                    {doc.entities.map((e, idx) => (
+                      <Badge key={idx} variant="secondary">
+                        {e}
+                      </Badge>
+                    ))}
+                  </div>
+                </div>
+
+                {/* CTA */}
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => navigate("/chat")}
+                >
+                  Ask Questions
+                </Button>
+
               </CardContent>
             </Card>
           ))}
         </div>
 
-        {/* Insights List */}
-        <div className="space-y-4">
-          {insights.map((insight, index) => {
-            const config = insightConfig[insight.type];
-            const Icon = config.icon;
-
-            return (
-              <Card
-                key={insight.id}
-                className="glass hover:shadow-lg transition-all duration-300 animate-slide-up"
-                style={{ animationDelay: `${index * 75}ms` }}
-              >
-                <CardContent className="p-6">
-                  <div className="flex items-start gap-4">
-                    <div className={`p-3 rounded-xl ${config.color}`}>
-                      <Icon className="w-6 h-6" />
-                    </div>
-                    <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2 mb-2">
-                        <h3 className="font-semibold text-lg">{insight.title}</h3>
-                        <Badge variant="outline" className={config.color}>
-                          {config.badge}
-                        </Badge>
-                      </div>
-                      <p className="text-muted-foreground mb-4">
-                        {insight.description}
-                      </p>
-                      <div className="flex items-center gap-4 text-sm">
-                        <div className="flex items-center gap-2 text-muted-foreground">
-                          <FileText className="w-4 h-4" />
-                          <span>{insight.source}</span>
-                        </div>
-                        <div className="flex items-center gap-2">
-                          <CheckCircle2 className="w-4 h-4 text-success" />
-                          <span className="text-muted-foreground">
-                            {(insight.confidence * 100).toFixed(0)}% confidence
-                          </span>
-                        </div>
-                        <span className="text-muted-foreground">
-                          {insight.timestamp}
-                        </span>
-                      </div>
-                    </div>
-                    <Button variant="outline" size="sm" onClick={() => navigate("/chat")}>
-                      Ask More
-                    </Button>
-                  </div>
-                </CardContent>
-              </Card>
-            );
-          })}
-        </div>
       </div>
     </DashboardLayout>
   );
